@@ -125,6 +125,10 @@ async function sleepUntil(deadline, label) {
   console.log(`  summary: ${motion.summary}`);
   if (motion.status !== "voting") throw new Error(`the motion did not reach voting: ${motion.status} ${motion.reason}`);
 
+  console.log("\n[guard] tally before the window closes is refused");
+  const early = await call("voter_a", "tally", [motionId]);
+  if (!early.failed) throw new Error("tally was allowed before the window closed");
+
   console.log("\n[voter_a] vote yes");
   await must("voter_a", "vote", [motionId, "yes"]);
   console.log("[voter_b] vote yes");
@@ -134,10 +138,6 @@ async function sleepUntil(deadline, label) {
 
   motion = await view("get_motion", [motionId]);
   console.log(`  yes ${motion.yes} | no ${motion.no} | abstain ${motion.abstain}`);
-
-  console.log("\n[guard] tally before the window closes is refused");
-  const early = await call("voter_a", "tally", [motionId]);
-  if (!early.failed) throw new Error("tally was allowed before the window closed");
 
   await sleepUntil(motion.voting_ends, "the voting window to close");
 

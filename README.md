@@ -54,14 +54,15 @@ A motion is `draft` until it is structured, `voting` while the window is open, t
 ```
 contracts/motion_desk.py          the contract
 tests/direct/test_motion_desk.py  32 direct-mode tests in 7 classes
+tests/direct/test_method_signature.py  regression: every contract method takes self first
 scripts/deploy_studionet.js       deploy with genlayer-js, no CLI
 scripts/e2e_studionet.js          one motion end to end: structure, vote, tally, execute
 ```
 
 ## Live
 
-- Contract (Studio Network): `0xC7d1e75F3D3391B3f2542bd2E3FE95a660B9c3BF`
-- Explorer: https://explorer-studio.genlayer.com/address/0xC7d1e75F3D3391B3f2542bd2E3FE95a660B9c3BF
+- Contract (Studio Network): `0x2fA53470b3C61Cf8B0707e081457cF5112d2f2DE`
+- Explorer: https://explorer-studio.genlayer.com/address/0x2fA53470b3C61Cf8B0707e081457cF5112d2f2DE
 
 ## One motion on the live contract
 
@@ -73,18 +74,18 @@ The vote window is 300 seconds and the timelock 120 seconds, so the whole run is
 
 | what | transaction |
 | --- | --- |
-| deploy `0xC7d1e75F3D3391B3f2542bd2E3FE95a660B9c3BF` | `0x1c51a9b96456169057173daf080edc8090106139a7a4da786fa06504b1089080` |
-| `submit_motion` — prose, window 300s, timelock 120s | `0x8ca175e7864aff7cdba6af0a6e014986dac31f8197d178f4a56463c40193529c` |
-| `structure` — one consensus round, PAY 250 to the gardener | `0x54d84cc6d50e2c7de2267a038a512dbd8603d6d153963d11bf53337477044907` |
-| `vote` yes — voter a | `0xdb55860d8bffc76cacd272de3058d366a7ae31e12f0946f055801895a1bb0dd0` |
-| `vote` yes — voter b | `0x8e357871ed2df2ee211b963a56cbf5b38886145605bdcc0dc3920efcfef2224d` |
-| `vote` yes — voter c | `0x60a77d88a55d2d46024b72b323b525bdd9f0566e309c194d3bb04042810ef58a` |
-| `tally` before the window — refused | `0x00a9c4ccd8d35f13ffbc7a9fc8f390f8aebb90486a9e693d031af5ebc4946ed1` |
-| `tally` after the window — passed, 3 of 3 yes | `0xc63361aa501ed2cb05019e7d0c91b753413b6a6557ef4d4afdbabd2231acb470` |
-| `execute` before the timelock — refused | `0xbad5062973e87c756f86939723163efea1d6fb5e3c175fc45ef4e95d017a7094` |
-| `vote` after the window — refused | `0xf10668d0b3e9252fc5c4968d4431237ec3b703604c8dfe289f25d0e909e2d67b` |
-| `execute` after the timelock — executed | `0x6cafae9c6dedd58b70c47e3c0e9820d77d97a7e135c7e5fdab6a7cae9e2a9307` |
-| `execute` a second time — refused | `0x85381da41e2459578d182445c81cc817239fc15763a98e892f6b02ef48a2ea03` |
+| deploy `0x2fA53470b3C61Cf8B0707e081457cF5112d2f2DE` | `0xf471b002da836f66123c4085c28146e32ecdc5d5ac18220c7ca3565e86c4e232` |
+| `submit_motion` — prose, window 300s, timelock 120s | `0xc256ae650058efc4827f36e56d362ef25942cb911b3f26a42bb5427c7a1e9559` |
+| `structure` — one consensus round, PAY 250 to the gardener | `0x854dca413a39e9314b8c3ff187135361e044202302723c3a22d98cecc43a949c` |
+| `tally` before the window — refused | `0xdefab63956981e86ca6efbc8cb357887129257b6e5fa42021b85c8b7de92ce39` |
+| `vote` yes — voter a | `0x1bdcde24a1a224d1dc6a4be9c717328a5cda5c92fb63e4af69848936fbc3702f` |
+| `vote` yes — voter b | `0x3f294e78580031f07e01c850bae0544c7ab2b32a4e8a5438ef5cc43bcce40d59` |
+| `vote` yes — voter c | `0x625a0ae9151d22dceac02a30a52d3414f778cbe86a628635a2e70b9b01ee7873` |
+| `tally` after the window — passed, 3 of 3 yes | `0x1bd4911377e1406c3318f468bceb0b5b0dc6344cd8276c55bbbbb472679ea1c0` |
+| `execute` before the timelock — refused | `0x9900b8d7697128645eb946c3910614396bbd3b0502307fadd882313c5a62d3eb` |
+| `vote` after the window — refused | `0x88f7fb219ef612da5ef05952431618d950ce73d8fc414ba42fc5701f5c4cb1e5` |
+| `execute` after the timelock — executed | `0x13cd75a7d614858a3d1173068a98bc6b1250f13756214be214308b9eb2695bad` |
+| `execute` a second time — refused | `0x6fda0bb315f213e4130377a995c4ef83d2b87fefec974e3d8684bba1583e23c8` |
 
 The parsed action, as written by the contract:
 
@@ -102,4 +103,4 @@ env -u PYTHONPATH -u VIRTUAL_ENV -u PYTHONHOME uv run --python 3.13 \
   --with pytest --with genlayer-test pytest tests/direct -q
 ```
 
-32 direct-mode tests. The bodies and the model are mocked; the contract is not, and time is moved with `direct_vm.warp()`. They cover the draft and its bounds, the reading into a PAY and a CALL action, an unknown action type, broken JSON, an ambiguous reading that fails closed, a bad target, a negative value and an over-long summary, revising a refused motion and the author-only rule, structuring twice, the three choices and their counters, a revote that flips them, a vote after the window, a vote outside the voting phase, delegation counting one vote under the resolved identity, a cycle and an over-long chain, tallying below the quorum, a yes majority, yes level with no, tallying early and twice, executing before the timelock, executing once after it, a failed motion that cannot be executed, and the views.
+33 direct-mode tests. The bodies and the model are mocked; the contract is not, and time is moved with `direct_vm.warp()`. They cover the draft and its bounds, the reading into a PAY and a CALL action, an unknown action type, broken JSON, an ambiguous reading that fails closed, a bad target, a negative value and an over-long summary, revising a refused motion and the author-only rule, structuring twice, the three choices and their counters, a revote that flips them, a vote after the window, a vote outside the voting phase, delegation counting one vote under the resolved identity, a cycle and an over-long chain, tallying below the quorum, a yes majority, yes level with no, tallying early and twice, executing before the timelock, executing once after it, a failed motion that cannot be executed, and the views, plus an AST regression test that rejects any contract method without `self` first.

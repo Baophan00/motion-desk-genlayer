@@ -109,8 +109,7 @@ class MotionDesk(gl.Contract):
 
     # ------------------------------------------------------------------ helpers
 
-    @staticmethod
-    def _key(motion_id) -> str:
+    def _key(self, motion_id) -> str:
         return str(int(motion_id))
 
     def _load(self, motion_id) -> Motion:
@@ -122,8 +121,7 @@ class MotionDesk(gl.Contract):
     def _sender(self) -> str:
         return str(gl.message.sender_address).lower()
 
-    @staticmethod
-    def _recount(motion: Motion, votes: TreeMap[str, str]) -> None:
+    def _recount(self, motion: Motion, votes: TreeMap[str, str]) -> None:
         yes = no = abstain = 0
         if votes is not None:
             for _identity, choice in votes.items():
@@ -165,8 +163,7 @@ class MotionDesk(gl.Contract):
 
     # ------------------------------------------------------------------ reading
 
-    @staticmethod
-    def _read_motion(body: str) -> dict:
+    def _read_motion(self, body: str) -> dict:
         """One consensus round: what action does this prose actually ask for?"""
 
         def ask() -> str:
@@ -209,10 +206,9 @@ class MotionDesk(gl.Contract):
                 "The action is the decision; the summary is a note for the voters."
             ),
         )
-        return MotionDesk._parse_action(answer)
+        return self._parse_action(answer)
 
-    @staticmethod
-    def _parse_action(answer) -> dict:
+    def _parse_action(self, answer) -> dict:
         def fail(reason: str) -> dict:
             return {"ok": False, "reason": reason}
 
@@ -332,7 +328,7 @@ class MotionDesk(gl.Contract):
         if motion.status not in (DRAFT, NEEDS_REVISION):
             raise gl.vm.UserError(f"this motion is {motion.status}, it is not waiting to be structured")
 
-        reading = MotionDesk._read_motion(motion.body)
+        reading = self._read_motion(motion.body)
         if reading["ok"] is not True:
             motion.status = NEEDS_REVISION
             motion.reason = reading["reason"]
@@ -379,7 +375,7 @@ class MotionDesk(gl.Contract):
         identity = self.resolve(self._sender())
         ballot = self.votes.get_or_insert_default(self._key(motion.id))
         ballot[identity] = choice
-        MotionDesk._recount(motion, ballot)
+        self._recount(motion, ballot)
         self._store(motion)
         return self._motion_dict(motion)
 
@@ -391,7 +387,7 @@ class MotionDesk(gl.Contract):
         if _now() < int(motion.voting_ends):
             raise gl.vm.UserError("the voting window is still open")
 
-        MotionDesk._recount(motion, self.votes.get(self._key(motion.id)))
+        self._recount(motion, self.votes.get(self._key(motion.id)))
         turnout = int(motion.yes) + int(motion.no) + int(motion.abstain)
         passed = turnout >= QUORUM_FLOOR and int(motion.yes) > int(motion.no)
         motion.status = PASSED if passed else FAILED
