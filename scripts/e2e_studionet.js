@@ -13,6 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { createClient, createAccount, generatePrivateKey } = require("genlayer-js");
 const { studionet } = require("genlayer-js/chains");
+const FEE_PROFILE = require("../fee-profile.json");
 
 const ADDRESS = process.argv[2];
 if (!ADDRESS) {
@@ -40,6 +41,19 @@ const parties = {
   voter_c: createClient({ chain: studionet, account: createAccount(keys.voter_c) }),
 };
 const watcher = createClient({ chain: studionet, account: createAccount(generatePrivateKey()) });
+
+async function feesFor() {
+  const row = FEE_PROFILE.deploy;
+  const estimate = await watcher.estimateTransactionFees({
+    leaderTimeunitsAllocation: BigInt(row.leaderTimeunitsAllocation),
+    validatorTimeunitsAllocation: BigInt(row.validatorTimeunitsAllocation),
+    executionBudgetPerRound: BigInt(row.executionBudgetPerRound),
+    totalMessageFees: BigInt(row.totalMessageFees || "0"),
+    appealRounds: 0n,
+    rotations: [0n],
+  });
+  return { distribution: estimate.distribution, feeValue: estimate.feeValue };
+}
 
 async function retrying(label, fn) {
   let last;
@@ -71,8 +85,9 @@ function executionFailed(receipt) {
 
 async function call(role, fn, args) {
   console.log(`\n[${role}] ${fn}(${args.map((a) => JSON.stringify(a).slice(0, 64)).join(", ")})`);
+  const fees = await feesFor();
   const hash = await retrying("send", () =>
-    parties[role].writeContract({ address: ADDRESS, functionName: fn, args, value: 0n })
+    parties[role].writeContract({ address: ADDRESS, functionName: fn, args, value: 0n, fees })
   );
   console.log(`  tx ${hash}`);
   const receipt = await retrying("receipt", () =>

@@ -21,9 +21,12 @@ motion pass. A reading that is ambiguous, malformed, or outside the closed set
 is stored as `needs_revision` with a reason; the transaction does not revert,
 because a refused reading is a result the author has to see, not a crash.
 
-Voting is by resolved identity: an address that delegated to another votes with
-that other address, and a chain of delegations is followed at most five hops
-before the desk falls back to the address that actually sent the transaction.
+Voting is by resolved identity: a delegator names an address that casts the
+ballot, and a chain of delegations is followed at most five hops before the
+desk falls back to the address that actually sent the transaction. Only the
+resolved identity may vote; a delegator cannot also cast a ballot. Changing a
+delegation clears the sender's own ballot in motions that are still open, so
+one entitlement never leaves two counted choices behind.
 The tally is integer arithmetic over the stored choices, and a motion passes
 only when at least three identities voted and yes beat no. Execution is a
 separate step behind a timelock, so a passed motion is not carried out the
@@ -134,6 +137,24 @@ class MotionDesk(gl.Contract):
         motion.yes = u256(yes)
         motion.no = u256(no)
         motion.abstain = u256(abstain)
+
+    def _clear_open_ballots(self, voter: str) -> None:
+        """Drop the voter's own ballot from every motion still open.
+
+        A delegation only changes who carries the entitlement; it must not
+        leave an earlier ballot behind to be counted a second time.
+        """
+        for key in self.motions:
+            motion = self.motions.get(key)
+            if motion is None or motion.status != VOTING:
+                continue
+            ballot = self.votes.get(key)
+            if ballot is None:
+                continue
+            if ballot.get(voter) not in (None, ""):
+                ballot[voter] = ""
+                self._recount(motion, ballot)
+                self._store(motion)
 
     def _store(self, motion: Motion) -> None:
         self.motions[self._key(motion.id)] = motion
@@ -358,7 +379,11 @@ class MotionDesk(gl.Contract):
         to = to.strip()
         if to != "" and not _is_addr(to):
             raise gl.vm.UserError(f"the delegate {to!r} is not an address")
+        to = to.lower()
+        before = self.resolve(sender)
         self.delegations[sender] = to
+        if self.resolve(sender) != before:
+            self._clear_open_ballots(sender)
         return {"delegator": sender, "delegate": to, "identity": self.resolve(sender)}
 
     @gl.public.write
@@ -373,6 +398,8 @@ class MotionDesk(gl.Contract):
         choice = choice.strip().lower()
 
         identity = self.resolve(self._sender())
+        if identity != self._sender():
+            raise gl.vm.UserError("only the resolved identity may vote")
         ballot = self.votes.get_or_insert_default(self._key(motion.id))
         ballot[identity] = choice
         self._recount(motion, ballot)
@@ -419,7 +446,9 @@ class MotionDesk(gl.Contract):
         """Follow the delegation chain at most five hops, then fall back to `who`."""
         if not isinstance(who, str):
             return ""
-        current = who
+        current = who.strip().lower()
+        if current == "":
+            return ""
         hops = 0
         while hops < MAX_DELEGATION_HOPS:
             nxt = self.delegations.get(current)
@@ -430,7 +459,7 @@ class MotionDesk(gl.Contract):
         nxt = self.delegations.get(current)
         if nxt is None or nxt == "":
             return current
-        return who
+        return who.strip().lower()
 
     @gl.public.view
     def identity_of(self, who: str) -> str:
@@ -444,9 +473,9 @@ class MotionDesk(gl.Contract):
     def get_vote(self, motion_id: int, who: str) -> str:
         motion = self._load(motion_id)
         ballot = self.votes.get(self._key(motion.id))
-        if ballot is None:
+        if ballot is None or not isinstance(who, str):
             return ""
-        found = ballot.get(who)
+        found = ballot.get(who.strip().lower())
         return "" if found is None else found
 
     @gl.public.view

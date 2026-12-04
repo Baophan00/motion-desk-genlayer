@@ -315,7 +315,7 @@ class TestVoting:
 
 
 class TestDelegation:
-    def test_a_delegated_vote_counts_once_under_the_identity(self, direct_vm, direct_deploy, direct_alice, direct_bob):
+    def test_a_delegator_cannot_overwrite_the_delegate(self, direct_vm, direct_deploy, direct_alice, direct_bob):
         contract = deploy(direct_deploy)
         direct_vm.warp(T0)
         to_voting(contract, direct_vm, direct_alice)
@@ -328,9 +328,9 @@ class TestDelegation:
         vote(contract, direct_vm, direct_bob, "yes")
         assert contract.get_motion(1)["yes"] == 1
 
-        out = vote(contract, direct_vm, direct_alice, "no")
-        assert out["yes"] == 0 and out["no"] == 1
-        assert contract.get_vote(1, who(direct_bob)) == "no"
+        with direct_vm.expect_revert("only the resolved identity may vote"):
+            vote(contract, direct_vm, direct_alice, "no")
+        assert contract.get_vote(1, who(direct_bob)) == "yes"
         assert contract.get_vote(1, who(direct_alice)) == ""
         assert contract.stats()["votes"] == 1
 
@@ -379,20 +379,45 @@ class TestDelegation:
         with direct_vm.expect_revert("is not an address"):
             contract.delegate("bob")
 
-    def test_two_delegated_voters_still_count_two(self, direct_vm, direct_deploy, direct_alice, direct_bob, direct_charlie):
+    def test_changing_delegation_does_not_leave_a_second_ballot(self, direct_vm, direct_deploy, direct_alice, direct_bob, direct_charlie):
         contract = deploy(direct_deploy)
         direct_vm.warp(T0)
         to_voting(contract, direct_vm, direct_alice)
 
-        direct_vm.sender = direct_charlie
-        contract.delegate(who(direct_bob))
+        vote(contract, direct_vm, direct_alice, "yes")
+        assert contract.get_motion(1)["yes"] == 1
 
-        vote(contract, direct_vm, direct_bob, "yes")
+        direct_vm.sender = direct_alice
+        contract.delegate(who(direct_bob))
+        assert contract.get_vote(1, who(direct_alice)) == ""
+        assert contract.get_motion(1)["yes"] == 0
+
+        vote(contract, direct_vm, direct_bob, "no")
+        direct_vm.sender = direct_alice
+        contract.delegate(who(direct_charlie))
+        with direct_vm.expect_revert("only the resolved identity may vote"):
+            vote(contract, direct_vm, direct_alice, "yes")
         vote(contract, direct_vm, direct_charlie, "yes")
-        vote(contract, direct_vm, direct_alice, "no")
 
         assert contract.get_motion(1)["yes"] == 1
         assert contract.get_motion(1)["no"] == 1
+        assert contract.stats()["votes"] == 2
+
+    def test_delegation_and_lookup_normalize_address_case(self, direct_vm, direct_deploy, direct_alice, direct_bob):
+        contract = deploy(direct_deploy)
+        direct_vm.warp(T0)
+        to_voting(contract, direct_vm, direct_alice)
+        upper = "0x" + who(direct_bob)[2:].upper()
+
+        direct_vm.sender = direct_alice
+        out = contract.delegate(upper)
+        assert out["delegate"] == who(direct_bob)
+        assert contract.identity_of(who(direct_alice)) == who(direct_bob)
+
+        vote(contract, direct_vm, direct_bob, "yes")
+        assert contract.get_vote(1, upper) == "yes"
+        with direct_vm.expect_revert("only the resolved identity may vote"):
+            vote(contract, direct_vm, direct_alice, "no")
 
 
 class TestTally:

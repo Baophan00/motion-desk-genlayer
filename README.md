@@ -53,18 +53,22 @@ A motion is `draft` until it is structured, `voting` while the window is open, t
 
 ```
 contracts/motion_desk.py          the contract
-tests/direct/test_motion_desk.py  32 direct-mode tests in 7 classes
+tests/direct/test_motion_desk.py  33 direct-mode tests in 7 classes
 tests/direct/test_method_signature.py  regression: every contract method takes self first
-scripts/deploy_studionet.js       deploy with genlayer-js, no CLI
+scripts/deploy_studionet.js       deploy with genlayer-js and the fee profile
+scripts/guard_check.js            live regression for delegated ballot ownership
 scripts/e2e_studionet.js          one motion end to end: structure, vote, tally, execute
 ```
 
 ## Live
 
-- Contract (Studio Network): `0x2fA53470b3C61Cf8B0707e081457cF5112d2f2DE`
-- Explorer: https://explorer-studio.genlayer.com/address/0x2fA53470b3C61Cf8B0707e081457cF5112d2f2DE
+- Contract (Studio Network): `0xFaE70b1d4E4ab26f17a18b2Cd5B0FC80a9D684EB`
+- Explorer: https://explorer-studio.genlayer.com/address/0xFaE70b1d4E4ab26f17a18b2Cd5B0FC80a9D684EB
+- Deploy tx: `0x090a69fda9c762b6847e372f8a68a687528bda2b21389998d6ab30cd3654baf8`
 
-## One motion on the live contract
+## One motion on the previous deployment
+
+The run below was captured on the earlier deployment `0x2fA53470b3C61Cf8B0707e081457cF5112d2f2DE`. The corrected deployment changes voting and delegation only; the motion path below is unchanged.
 
 The body is prose, and it is the only thing the model sees:
 
@@ -103,4 +107,4 @@ env -u PYTHONPATH -u VIRTUAL_ENV -u PYTHONHOME uv run --python 3.13 \
   --with pytest --with genlayer-test pytest tests/direct -q
 ```
 
-33 direct-mode tests. The bodies and the model are mocked; the contract is not, and time is moved with `direct_vm.warp()`. They cover the draft and its bounds, the reading into a PAY and a CALL action, an unknown action type, broken JSON, an ambiguous reading that fails closed, a bad target, a negative value and an over-long summary, revising a refused motion and the author-only rule, structuring twice, the three choices and their counters, a revote that flips them, a vote after the window, a vote outside the voting phase, delegation counting one vote under the resolved identity, a cycle and an over-long chain, tallying below the quorum, a yes majority, yes level with no, tallying early and twice, executing before the timelock, executing once after it, a failed motion that cannot be executed, and the views, plus an AST regression test that rejects any contract method without `self` first.
+34 direct-mode tests. The bodies and the model are mocked; the contract is not, and time is moved with `direct_vm.warp()`. They cover the draft and its bounds, the reading into a PAY and a CALL action, an unknown action type, broken JSON, an ambiguous reading that fails closed, a bad target, a negative value and an over-long summary, revising a refused motion and the author-only rule, structuring twice, the three choices and their counters, a revote that flips them, a vote after the window, a vote outside the voting phase, a delegate's sole ballot, a delegator that cannot overwrite the delegate, a delegation change that clears the sender's old ballot, address-case normalization, a cycle and an over-long chain, tallying below the quorum, a yes majority, yes level with no, tallying early and twice, executing before the timelock, executing once after it, a failed motion that cannot be executed, and the views, plus an AST regression test that rejects any contract method without `self` first.
